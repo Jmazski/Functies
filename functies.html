@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Calculator</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      max-width: 640px;
+      margin: 2rem auto;
+      padding: 1rem;
+      color: #111;
+    }
+
+    h1 { margin-bottom: .25rem; }
+    p.lead { margin-top: 0; color: #444; }
+
+    .card {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 1rem;
+      box-shadow: 0 1px 2px rgba(0,0,0,.03);
+      background: #fff;
+    }
+
+    .row {
+      display: flex;
+      gap: .5rem;
+      margin-bottom: .75rem;
+      align-items: center;
+    }
+
+    label { min-width: 110px; font-weight: 600; }
+    input[type="text"], select {
+      flex: 1;
+      padding: .5rem;
+      border: 1px solid #d0d0d0;
+      border-radius: 4px;
+      font-size: 1rem;
+    }
+
+    button {
+      padding: .5rem .75rem;
+      font-size: 1rem;
+      border-radius: 6px;
+      border: 1px solid #bdbdbd;
+      background: #f5f5f5;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #0b79d0;
+      color: #fff;
+      border-color: #0b79d0;
+    }
+
+    .result {
+      margin-top: .75rem;
+      padding: .75rem;
+      border-radius: 6px;
+      background: #f8f9fa;
+      border: 1px solid #e6eef8;
+      font-weight: 700;
+    }
+
+    .error {
+      color: #b00020;
+      font-weight: 600;
+    }
+
+    .history {
+      margin-top: 1rem;
+    }
+    .history ul { padding-left: 1.15rem; margin: 0; }
+    .small { font-size: .9rem; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>Simple Calculator</h1>
+  <p class="lead">A small HTML + JavaScript calculator. Enter two numbers, choose an operation and press Calculate. The calculator stays ready for more calculations.</p>
+
+  <div class="card" id="calculator">
+    <form id="calcForm" autocomplete="off">
+      <div class="row">
+        <label for="num1">First number</label>
+        <input id="num1" name="num1" type="text" inputmode="decimal" placeholder="e.g. 3.14" />
+      </div>
+
+      <div class="row">
+        <label for="operation">Operation</label>
+        <select id="operation" name="operation" aria-label="operation">
+          <option value="+">+ (Add)</option>
+          <option value="-">- (Subtract)</option>
+          <option value="*">× (Multiply)</option>
+          <option value="/">÷ (Divide)</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label for="num2">Second number</label>
+        <input id="num2" name="num2" type="text" inputmode="decimal" placeholder="e.g. 2" />
+      </div>
+
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" id="clearBtn">Clear</button>
+        <button type="submit" class="primary" id="calcBtn" style="margin-left:.5rem;">Calculate</button>
+      </div>
+
+      <div id="message" class="small" role="status" aria-live="polite"></div>
+
+      <div id="output" class="result" hidden>
+        Result: <span id="resultValue"></span>
+      </div>
+    </form>
+
+    <div class="history" aria-live="polite">
+      <h3 style="margin: .75rem 0 .25rem 0;">History</h3>
+      <ul id="historyList"></ul>
+    </div>
+  </div>
+
+  <script>
+    // Grab DOM elements
+    const form = document.getElementById('calcForm');
+    const num1El = document.getElementById('num1');
+    const num2El = document.getElementById('num2');
+    const opEl = document.getElementById('operation');
+    const output = document.getElementById('output');
+    const resultValue = document.getElementById('resultValue');
+    const message = document.getElementById('message');
+    const historyList = document.getElementById('historyList');
+    const clearBtn = document.getElementById('clearBtn');
+
+    // Validate and parse a number from an input element.
+    // Returns a number or throws an Error with a message.
+    function getNumberFromInput(inputEl, label) {
+      const raw = inputEl.value.trim();
+      if (raw === '') {
+        throw new Error(label + ' is required.');
+      }
+      // Replace comma with dot to accept European decimal comma
+      const normalized = raw.replace(',', '.');
+      const n = Number(normalized);
+      if (!isFinite(n)) {
+        throw new Error(label + ' is not a valid number.');
+      }
+      return n;
+    }
+
+    // Get selected operation (+ - * /)
+    function getOperation() {
+      return opEl.value;
+    }
+
+    // Calculate result. Returns number or string (for errors).
+    function calculate(a, b, op) {
+      switch (op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/':
+          if (b === 0) return 'Error: Division by zero!';
+          return a / b;
+        default: return 'Invalid operation!';
+      }
+    }
+
+    // Display a transient message (errors or small hints)
+    function showMessage(text, isError = false) {
+      message.textContent = text;
+      message.className = isError ? 'small error' : 'small';
+      if (!text) message.className = 'small';
+    }
+
+    // Add entry to history list
+    function addHistory(a, op, b, result) {
+      const li = document.createElement('li');
+      li.textContent = `${a} ${op} ${b} = ${result}`;
+      historyList.insertBefore(li, historyList.firstChild);
+      // Keep history to last 20 entries
+      while (historyList.children.length > 20) historyList.removeChild(historyList.lastChild);
+    }
+
+    // Clear form and output
+    function clearAll() {
+      form.reset();
+      output.hidden = true;
+      showMessage('');
+      num1El.focus();
+    }
+
+    // Handle form submit (calculate)
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      output.hidden = true;
+      showMessage('');
+      try {
+        const a = getNumberFromInput(num1El, 'First number');
+        const b = getNumberFromInput(num2El, 'Second number');
+        const op = getOperation();
+        const res = calculate(a, b, op);
+
+        // Show result (format numbers nicely)
+        const display = (typeof res === 'number') ? Number.isInteger(res) ? res : Number(res.toFixed(10)).toString() : res;
+        resultValue.textContent = display;
+        output.hidden = false;
+
+        addHistory(a, op, b, display);
+        // Keep the inputs so user can tweak and recalc; focus second input for quick operations
+        num2El.focus();
+      } catch (err) {
+        showMessage(err.message, true);
+      }
+    });
+
+    // Clear button event
+    clearBtn.addEventListener('click', () => {
+      clearAll();
+    });
+
+    // Keyboard: press Enter in either number field will submit (form handles it)
+    // Accessibility improvement: automatically focus first number on load
+    window.addEventListener('load', () => {
+      num1El.focus();
+    });
+  </script>
+</body>
+</html>
